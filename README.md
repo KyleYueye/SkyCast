@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/skycast-42c04562.png" width="100" height="100" alt="SkyCast 蓝紫羽翼与金色星芒">
+  <img src="docs/skycast-0def94f0.png" width="100" height="100" alt="SkyCast 蓝紫双翼环抱金色星芒">
 </p>
 
 <h1 align="center">SkyCast · 施法条与驭空术</h1>
