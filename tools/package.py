@@ -20,11 +20,17 @@ def manifest():
     if set(lua) != {p.name for p in SOURCE.glob("*.lua")}:
         raise SystemExit("TOC entries and addon Lua files differ")
     files = {}
-    for name in [TOC.name, *lua, "README.md"]:
+    if r"## IconTexture: Interface\AddOns\SkyCast\Icon.tga" not in lines:
+        raise SystemExit("Missing SkyCast icon in TOC")
+    for name in [TOC.name, *lua, "README.md", "Icon.tga"]:
         path = SOURCE / name
         if path.is_symlink() or not path.is_file():
             raise SystemExit(f"Expected a regular file: {path}")
         files["SkyCast/" + name] = path.read_bytes()
+    icon = files["SkyCast/Icon.tga"]
+    if (len(icon) != 18 + 128 * 128 * 4 or icon[:3] != bytes([0, 0, 2])
+            or icon[12:18] != bytes([128, 0, 128, 0, 32, 8])):
+        raise SystemExit("Expected an uncompressed 128x128 BGRA icon with 8-bit alpha")
     return version, files
 
 

@@ -100,7 +100,7 @@ end
 
 function V.bar(parent, level, w, h, x, y, opacity)
     local b = V.frame(parent, level, w, h, x, y, "StatusBar")
-    if opacity then V.rect(b, "BACKGROUND", nil, nil, nil, nil, 0, 0, 0, opacity) end
+    if opacity then b.bg = V.rect(b, "BACKGROUND", nil, nil, nil, nil, 0, 0, 0, opacity) end
     b:SetStatusBarTexture(WHITE)
     b:SetMinMaxValues(0, 1)
     b:SetValue(0)
@@ -118,12 +118,13 @@ function V.clip(bar, level)
     return f
 end
 
-function V.spark(parent, bar, w, h, atlas)
+function V.spark(parent, bar, w, h, atlas, unsnapped)
     local f = CreateFrame("Frame", nil, parent)
     f:SetFrameLevel(parent:GetFrameLevel() + 1)
     f:SetSize(w, h)
     f:SetPoint("CENTER", bar.fill, "RIGHT", 0, 0)
     local tex = V.atlas(f, FRONT, atlas, w, h)
+    local fixedTexture = tex ~= nil
     if not tex then
         tex = f:CreateTexture(nil, FRONT)
         tex:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
@@ -132,6 +133,17 @@ function V.spark(parent, bar, w, h, atlas)
     tex:SetBlendMode("ADD")
     local line = V.rect(f, "OVERLAY", 1, h, 0, 0)
     line:SetBlendMode("ADD")
+    if unsnapped then
+        for _, t in ipairs({bar.fill, tex, line}) do
+            t:SetSnapToPixelGrid(false)
+            t:SetTexelSnappingBias(0)
+        end
+    end
+    function f:Resize(width, height)
+        self:SetSize(width, height)
+        if fixedTexture then tex:SetSize(width, height) end
+        line:SetHeight(height)
+    end
     function f:Tint(r, g, b)
         tex:SetVertexColor(r, g, b, 0.95)
         line:SetVertexColor(r, g, b, 0.95)
@@ -190,8 +202,10 @@ local function glint(parent, bar, w, h, span, seconds, offset)
     sheet:SetPoint("RIGHT", bar, "LEFT", 0, 0)
     local dim = CreateColor(0.34, 0.7, 1, 0)
     local bright = CreateColor(0.84, 0.95, 1, 0.40)
+    local halves, ratio = {}, span / w
     for side = 1, 2 do
         local t = V.rect(sheet, FRONT, span / 2, h, (side == 1 and -1 or 1) * span / 4, 0)
+        halves[side] = t
         t:SetBlendMode("ADD")
         t:SetGradient("HORIZONTAL", side == 1 and dim or bright, side == 1 and bright or dim)
     end
@@ -204,30 +218,53 @@ local function glint(parent, bar, w, h, span, seconds, offset)
     sheet:SetScript("OnShow", function() group:Play() end)
     sheet:SetScript("OnHide", function() group:Stop() end)
     if sheet:IsVisible() then group:Play() end
+    return function(width, height)
+        group:Stop()
+        local size = width * ratio
+        sheet:SetSize(size, height)
+        for i, t in ipairs(halves) do
+            t:SetSize(size / 2, height)
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", sheet, "CENTER", (i == 1 and -1 or 1) * size / 4, 0)
+        end
+        move:SetOffset(width + size, 0)
+        if sheet:IsVisible() then group:Play() end
+    end
 end
 
 function V.flow(bar, w, h)
     local f = V.clip(bar, 3)
-    local mist = V.scene(f, 1, 328500, 0.60)
-    local current = V.scene(f, 3, 2006342, 1)
-    local revised = V.scene(f, 3, 4703548, 1)
+    local mist, current
+    function f:Resize(width, height)
+        if w == width and h == height then return end
+        w, h = width, height
+        if self.fallback then
+            self.resizeWide(w, h)
+            self.resizeNarrow(w, h)
+        end
+    end
     function f:Enable(run)
         local strength = ns.db.flow
         local active = run and strength > 0 or false
-        if self.run == active and self.strength == strength and self.models == ns.db.models
-            and self.alternate == ns.db.alternate then return end
-        self.alternate = ns.db.alternate
+        if self.run == active and self.strength == strength and self.models == ns.db.models then return end
         self.run, self.strength, self.models = active, strength, ns.db.models
         self:SetShown(active)
-        local a = mist:Enable(active, strength)
-        local original = current:Enable(active and not self.alternate, strength)
-        local alternate = revised:Enable(active and self.alternate, strength)
-        local b = original or alternate
+        if active and ns.db.models and not mist then
+            mist = V.scene(f, 1, 328500, 0.60)
+            current = V.scene(f, 3, 2006342, 1)
+        end
+        local a = mist and mist:Enable(active, strength)
+        local b = current and current:Enable(active, strength)
         local needFallback = active and not (a and b)
+        -- A partially loaded pair would double the glow over the fallback.
+        if needFallback then
+            if a then mist:Enable(false) end
+            if b then current:Enable(false) end
+        end
         if needFallback and not self.fallback then
             self.fallback = V.frame(self, 5)
-            glint(self.fallback, bar, w, h, 0.42 * w, 1.55, 0)
-            glint(self.fallback, bar, w, h, 0.15 * w, 1.03, 0.22)
+            self.resizeWide = glint(self.fallback, bar, w, h, 0.42 * w, 1.55, 0)
+            self.resizeNarrow = glint(self.fallback, bar, w, h, 0.15 * w, 1.03, 0.22)
         end
         if self.fallback then
             self.fallback:SetAlpha(strength)

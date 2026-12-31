@@ -6,3 +6,5 @@
 *.l text eol=lf
 *.y text eol=lf
 *.zip binary
+*.png binary
+*.tga binary

@@ -1,13 +1,20 @@
 local _, ns = ...
 local V = ns.V
 local speedAtlas = "!CalloutGlow-NineSlice-EdgeLeft"
-local windAtlas = "ui-frame-genericplayerchoice-portrait-qualityepic-01"
-local gemAtlas = "jailerstower-score-gem-tooltipicon"
 local clamp = V.clamp
 local ease = Enum.StatusBarInterpolation.ExponentialEaseOut
 local now = Enum.StatusBarInterpolation.Immediate
 
-local function background(root)
+-- Anchor decorations to the relevant edge once. Only the spans between
+-- fixed-size end pieces need to be calculated again when the bar changes.
+local function pin(obj, edge, x, y)
+    if not obj then return end -- optional atlas
+    obj:ClearAllPoints()
+    obj:SetPoint("CENTER", obj:GetParent(), edge, x, y)
+end
+
+local function background(self)
+    local root = self.root
     local f = V.frame(root, 1)
     local banner = V.atlas(f, "BACKGROUND", "Garr_UpgradeBanner", 440, 59)
     if banner then
@@ -15,26 +22,27 @@ local function background(root)
         banner:SetVertexColor(0, 0.88, 1)
         banner:SetBlendMode("ADD")
     end
-    local ground = V.frame(root, 2)
-    local flame = V.atlas(ground, "BACKGROUND", "ui-flame-highlight-bottom", 240, 120, -1, -30)
-    if flame then flame:SetBlendMode("ADD") flame:SetAlpha(0.5) end
-    V.atlas(ground, "ARTWORK", "plunderstorm-decalbottom", 85, 30, -1, -45)
     local gold = V.frame(root, 6)
-    V.atlas(gold, "ARTWORK", "_128-GoldRedButton-Center", 247, 43, 0, 0, true)
+    self.goldCenter = V.atlas(gold, "ARTWORK", "_128-GoldRedButton-Center", 247, 43, 0, 0, true)
+    self.goldEnds = {}
     for side = -1, 1, 2 do
-        V.atlas(gold, "ARTWORK", "128-GoldRedButton-Left", 45, 43, side * 146, 0, side > 0)
+        local cap = V.atlas(gold, "ARTWORK", "128-GoldRedButton-Left", 45, 43, 0, 0, side > 0)
+        pin(cap, side < 0 and "LEFT" or "RIGHT", -14 * side, 0)
+        self.goldEnds[#self.goldEnds+1] = cap
     end
-    return f, ground
+    self.gold, self.aura, self.banner = gold, f, banner
 end
 
-local function metal(root)
-    local f = V.frame(root, 5, 264, 22, 0, -22)
+local function metal(self)
+    local f = V.frame(self.root, 5, 264, 22)
+    pin(f, "BOTTOM", 0, -8.5)
+    self.metal, self.rails = f, {}
     V.outline(f, 2, 1, 0.37, 0.31, 0.24)
     for _, side in ipairs({"Top", "Bottom"}) do
         local y = side == "Top" and 10 or -10
-        V.atlas(f, "BORDER", "_GenericMetal2-NineSlice-Edge"..side, 241, 20, 0, y)
-        V.atlas(f, "ARTWORK", "GenericMetal2-NineSlice-Corner"..side.."Left", 17, 20, -129, y)
-        V.atlas(f, "ARTWORK", "GenericMetal2-NineSlice-Corner"..side.."Right", 17, 20, 129, y)
+        self.rails[#self.rails+1] = V.atlas(f, "BORDER", "_GenericMetal2-NineSlice-Edge"..side, 241, 20, 0, y)
+        pin(V.atlas(f, "ARTWORK", "GenericMetal2-NineSlice-Corner"..side.."Left", 17, 20), "LEFT", 3, y)
+        pin(V.atlas(f, "ARTWORK", "GenericMetal2-NineSlice-Corner"..side.."Right", 17, 20), "RIGHT", -3, y)
     end
 end
 
@@ -44,118 +52,265 @@ local function crest(root)
     local b = V.atlas(f, "OVERLAY", "Dragonflight-GoldDetailBottom", 60, 16, 0, -14)
     if a then a:SetVertexColor(1, 1, 0.745) end
     if b then b:SetVertexColor(1, 1, 0.745) end
+    pin(a, "TOP", 0, -0.5)
+    pin(b, "BOTTOM", 0, -0.5)
     local glow = V.frame(root, 19)
     local sparks = {}
     for side = -1, 1, 2 do
-        V.atlas(glow, "ARTWORK", "spellbook-item-iconframe", 54, 49, side * 150, -4, side > 0)
-        sparks[#sparks+1] = V.scene(glow, 2, 1630153, 1, 250, 250, side * 160, 10)
-        V.loop(glow, 1, "groupfinder-eye-flipbook-foundfx", 62, 62, side * 155, 20, 5, 15, 75, 75/18)
+        local point = side < 0 and "TOPLEFT" or "TOPRIGHT"
+        local scene = V.scene(glow, 2, 1630153, 1, 250, 250)
+        pin(scene, point, 0, -3.5)
+        sparks[#sparks+1] = scene
+        local tile = V.loop(glow, 1, "groupfinder-eye-flipbook-foundfx", 62, 62, 0, 0, 5, 15, 75, 75/18)
+        if tile then pin(tile:GetParent(), point, -5 * side, 6.5) end
     end
-    V.loop(glow, 1, "UI-HUD-ExperienceBar-Flare-Rested-2x-Flipbook", 5, 32, 157, 1, 7, 4, 28, 0.7)
-    return glow, sparks
+    local flare = V.loop(glow, 1, "UI-HUD-ExperienceBar-Flare-Rested-2x-Flipbook", 5, 32, 0, 0, 7, 4, 28, 0.7)
+    if flare then pin(flare:GetParent(), "RIGHT", -3, 1) end
+    return glow, sparks, f, flare
 end
 
-local function vigorBand(root)
+local function vigorBand(self)
     local slots = {}
-    local f = V.frame(root, 3, 264, 28, 0, -22)
-    V.rect(f, "BACKGROUND", nil, nil, nil, nil, 0, 0, 0, 0.94)
+    local f = V.frame(self.root, 3, 264, 28)
+    pin(f, "BOTTOM", 0, -8.5)
+    self.vigorBand = f
+    self.vigorBg = V.rect(f, "BACKGROUND", nil, nil, nil, nil, 0, 0, 0, 0.94)
     for i = 1, 6 do
         local b = V.bar(f, 1, 42, 26, (i - 3.5) * 44, 0)
-        b.fill:SetGradient("VERTICAL", CreateColor(0, 1, 1, 1), CreateColor(0, 0.5, 1, 1))
-        b.spark = V.spark(b, b, 9, 22, "!editmode-actionbar-highlight-nineslice-edgeleft")
-        b.spark:Tint(0.65, 1, 1)
-        b.mist = V.scene(b, 0, 328500, 0.6)
+        -- The model slot can itself clip to its bar's fill.
+        b.mist = V.scene(b, 0, 328500, 0.16)
+        b.mist:ClearAllPoints()
+        b.mist:SetAllPoints(b.fill)
+        b.mist:SetClipsChildren(true)
         slots[i] = b
     end
-    metal(root)
+    -- Only one shared charge can be partially filled at any given time.
+    local spark = V.spark(f, slots[1], 9, 22, "!editmode-actionbar-highlight-nineslice-edgeleft")
+    spark:SetFrameLevel(f:GetFrameLevel() + 2)
+    spark:Tint(0.65, 1, 1)
+    spark:Hide()
+    self.vigorSpark = spark
+    metal(self)
     return slots
 end
 
-local function windBand(root)
-    local slots = {}
-    for i = 1, 3 do
-        local f = V.frame(root, 21, 16, 16, (i-2) * 44, -36)
-        local base = V.atlas(f, "BACKGROUND", windAtlas, 16, 16)
-        if base then base:SetDesaturated(true) base:SetVertexColor(0.23, 0.16, 0.31) end
-        local clip = V.frame(f, 1, 16, 16)
-        clip:SetClipsChildren(true)
-        clip:ClearAllPoints()
-        clip:SetPoint("LEFT", f, "LEFT", 0, 0)
-        local orb = V.atlas(clip, "ARTWORK", windAtlas, 16, 16)
-        if not orb then
-            orb = V.rect(clip, "ARTWORK", 14, 14, 0, 0, 0.81, 0.13, 1)
-            orb:SetTexture("Interface\\COMMON\\Indicator-Purple")
-        end
-        orb:ClearAllPoints()
-        orb:SetPoint("CENTER", f, "CENTER", 0, 0)
-        V.atlas(V.frame(f, 2), "OVERLAY", "Relic-Rankframe", 23, 23)
-        f.clip = clip
-        slots[i] = f
+-- A solid, round center independent of the optional decorative atlas.
+-- Anchor it to the full slot, so clipping reveals it without stretching it.
+local function disc(parent, slot, size, r, g, b, order)
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    if order then t:SetDrawLayer("ARTWORK", order) end
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", slot, "CENTER")
+    t:SetColorTexture(r, g, b, 1)
+    local mask = parent:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(t)
+    -- Keep the round rim and the inner fill on the exact same center,
+    -- including fractional UI scales and odd bar widths.
+    if slot.vertical then
+        t:SetSnapToPixelGrid(false)
+        t:SetTexelSnappingBias(0)
+        if mask.SetSnapToPixelGrid then mask:SetSnapToPixelGrid(false) end
+        if mask.SetTexelSnappingBias then mask:SetTexelSnappingBias(0) end
     end
-    return slots
+    t:AddMaskTexture(mask)
+    return t
+end
+
+local function newDot(parent, level, vertical)
+    local f = V.frame(parent, level, 16, 16)
+    f.vertical = vertical
+    if vertical then
+        -- Use concentric, even-sized rings for the top dot.
+        disc(f, f, 18, 0.13, 0.075, 0.025, -2)
+        disc(f, f, 16, 0.90, 0.68, 0.30, -1)
+    elseif not V.atlas(f, "BACKGROUND", "Relic-Rankframe", 23, 23) then
+        disc(f, f, 16, 0.82, 0.64, 0.32)
+    end
+    disc(f, f, 14, 0.11, 0.07, 0.18)
+    local clip = V.frame(f, 1, 16, 16)
+    clip:SetClipsChildren(true)
+    clip:ClearAllPoints()
+    local edge = vertical and "BOTTOM" or "LEFT"
+    clip:SetPoint(edge, f, edge, 0, 0)
+    f.orb = disc(clip, f, 14, 1, 1, 1)
+    f.unknown = V.text(f, 10, "CENTER")
+    f.unknown:SetText("–")
+    f.unknown:SetTextColor(0.82, 0.76, 0.89)
+    f.clip = clip
+    return f
+end
+
+local function fillDot(slot, known, p, ready)
+    if slot.lastKnown == known and slot.lastFill == p and slot.lastReady == ready then return end
+    if slot.lastKnown ~= known then slot.unknown:SetShown(not known) end
+    slot.lastKnown, slot.lastFill, slot.lastReady = known, p, ready
+    slot.clip:SetShown(known and p > 0)
+    if known and p > 0 then
+        if slot.vertical then slot.clip:SetHeight(16 * p)
+        else slot.clip:SetWidth(16 * p) end
+        slot.clip:SetAlpha(ready and 1 or 0.52)
+    end
+end
+
+local function layoutVigor(self, cap)
+    local width = self.vigorBand:GetWidth() / cap
+    for i, bar in ipairs(self.vigor) do
+        bar:SetShown(i <= cap)
+        if i <= cap then
+            bar:SetWidth(width - 2)
+            pin(bar, "CENTER", (i - (cap+1)/2) * width, 0)
+        end
+    end
+    self.cap = cap
 end
 
 local function charges(self, s)
     local cap = math.min(6, s.vigorMax)
+    if self.cap ~= cap then layoutVigor(self, cap) end
+    local charging
     for i, bar in ipairs(self.vigor) do
-        bar:SetShown(i <= cap)
         if i <= cap then
-            if self.cap ~= cap then
-                local width = 264 / cap
-                bar:ClearAllPoints()
-                bar:SetSize(width - 2, 26)
-                bar:SetPoint("CENTER", bar:GetParent(), "CENTER", (i - (cap+1)/2) * width, 0)
-            end
             local p = s.vigorKnown and clamp(s.vigor + s.vigorProgress - i + 1) or 0
-            bar:SetValue(p)
-            bar.fill:SetVertexColor(1, s.fast and 1 or 0.70, s.fast and 1 or 0.82, p < 1 and 0.75 or 1)
-            bar.spark:SetShown(p > 0 and p < 1)
-            local mist = s.fast and s.vigorKnown and ns.db.models and ns.db.flow > 0
+            if p > 0 and p < 1 then charging = bar end
+            if bar.lastFill ~= p then
+                bar:SetValue(p)
+                bar.fill:SetAlpha(p < 1 and 0.75 or 1)
+                bar.lastFill = p
+            end
+            local mist = ns.db.flightVigor and s.fast and p > 0 and ns.db.models and ns.db.flow > 0
             if bar.mistActive ~= mist or bar.strength ~= ns.db.flow then
                 bar.mist:Enable(mist, ns.db.flow)
                 bar.mistActive, bar.strength = mist, ns.db.flow
             end
         end
     end
-    self.cap = cap
-    self.unknown:SetShown(not s.vigorKnown)
+    if self.charging ~= charging then
+        self.charging = charging
+        local spark = self.vigorSpark
+        if charging then
+            spark:ClearAllPoints()
+            spark:SetPoint("CENTER", charging.fill, "RIGHT", 0, 0)
+        end
+        spark:SetShown(charging ~= nil)
+    end
+    if self.vigorKnown ~= s.vigorKnown then
+        self.unknown:SetShown(not s.vigorKnown)
+        self.vigorKnown = s.vigorKnown
+    end
     for i, slot in ipairs(self.wind) do
-        slot:SetShown(s.windKnown and i <= s.windMax)
-        local p = clamp(s.wind + s.windProgress - i + 1)
-        slot.clip:SetShown(p > 0)
-        if p > 0 then slot.clip:SetWidth(16 * p) end
+        if self.windMax ~= s.windMax then slot:SetShown(i <= s.windMax) end
+        local full = s.windKnown and i <= s.wind
+        local p = full and 1 or (s.windKnown and i == s.wind + 1 and clamp(s.windProgress) or 0)
+        fillDot(slot, s.windKnown, p, full)
     end
-end
-
-local function timers(self, s)
-    for i, gem in ipairs(self.gems) do
-        gem:SetShown(s.rushKnown and i <= s.rush)
+    self.windMax = s.windMax
+    if ns.db.flightWhirl then
+        fillDot(self.whirl, s.whirlKnown, s.whirlProgress, s.whirlProgress == 1)
     end
-    local ready = s.rushKnown and s.rush >= s.rushMax
-    self.rushGlow:SetShown(ready and not s.whirlLeft)
-    self.arrow:SetShown(ready or s.whirlLeft ~= nil)
-    if s.whirlLeft then
-        self.arrow.icon:SetVertexColor(1, 0.27, 0.13, 1)
-        self.arrow.label:SetFormattedText("%d", math.ceil(s.whirlLeft))
-    else
-        self.arrow.icon:SetVertexColor(0.35, 1, 1, 1)
-        self.arrow.label:SetText("")
-    end
-    self.lock:SetShown(s.lockLeft ~= nil)
-    if s.lockLeft then
-        self.lock.fill:SetHeight(math.max(0.1, 45 * clamp(s.lockLeft / s.lockTotal)))
-        self.lock.label:SetFormattedText("%d", math.ceil(s.lockLeft))
-        if s.lockActive then self.lock.label:SetTextColor(1, 0.88, 0.42)
-        else self.lock.label:SetTextColor(0.9, 0.93, 1) end
-    end
-    self.ascent:SetShown(s.ascentLeft ~= nil)
-    if s.ascentLeft then self.ascent:SetValue(clamp(s.ascentLeft / s.ascentTotal)) end
 end
 
 local Flight = {}
+Flight.__index = Flight
+
+local function rgb(c)
+    return c[1] or c.r, c[2] or c.g, c[3] or c.b, 1
+end
+
+-- Both views use the same saved palette. Keep at most one color per stop.
+local palette = {}
+local function stop(key)
+    local value, old = ns.db[key], palette[key]
+    if old and old.r == value[1] and old.g == value[2] and old.b == value[3] then return old end
+    local color = CreateColor(rgb(value))
+    palette[key] = color
+    return color
+end
+
+local function setSpeedLook(self, fast)
+    local db = ns.db
+    local glow = fast and db.flightDecor
+    self.accents:SetShown(glow)
+    self.aura:SetShown(glow)
+    for _, scene in ipairs(self.sparks) do scene:Enable(glow) end
+    self.label:SetTextColor(rgb(fast and db.flightFastText or db.flightText))
+    self.lastFast, self.models = fast, db.models
+end
+
+function Flight:ApplyColor(key)
+    if not self.speed then return end
+    if not key or key=="flightLow" or key=="flightHigh" then
+        self.speed.fill:SetGradient("HORIZONTAL", stop("flightLow"), stop("flightHigh"))
+    end
+    if not key or key=="flightVigorBottom" or key=="flightVigorTop" then
+        local base,top=stop("flightVigorBottom"),stop("flightVigorTop")
+        for _,bar in ipairs(self.vigor) do bar.fill:SetGradient("VERTICAL",base,top) end
+    end
+    if not key or key=="flightWindBottom" or key=="flightWindTop" then
+        local base,top=stop("flightWindBottom"),stop("flightWindTop")
+        for _,slot in ipairs(self.wind) do slot.orb:SetGradient("VERTICAL",base,top) end
+    end
+    if not key or key=="flightWhirlBottom" or key=="flightWhirlTop" then
+        self.whirl.orb:SetGradient("VERTICAL",stop("flightWhirlBottom"),stop("flightWhirlTop"))
+    end
+    if key=="flightText" or key=="flightFastText" then
+        self.label:SetTextColor(rgb(self.lastFast and ns.db.flightFastText or ns.db.flightText))
+    end
+end
+
+function Flight:ApplyStyle()
+    local db = ns.db
+    local w, h = db.flightWidth, db.flightHeight
+    self.root:SetSize(w, h)
+    if self.root.handle then self.root.handle:SetSize(w + 28, h + 72) end
+    -- Before the first flight, only the anchor is needed for layout.
+    if not self.speed then return end
+    self.speed:SetSize(w, h)
+    self.flow:Resize(w, h)
+    self.spark:Resize(20, h)
+    self.border:SetShown(db.flightDecor)
+    self:ApplyColor()
+    self.speed.bg:SetAlpha(db.flightBgAlpha)
+    self.vigorBg:SetAlpha(db.flightBgAlpha)
+    self.label:SetShown(db.flightSpeedText)
+    V.applyFont(self.label, "flight", db.flightFontSize)
+    V.applyFont(self.unknown, "flight", 10)
+
+    -- Keep the round pips and corner artwork at native size.
+    -- The whole HUD can still be scaled independently of the bar dimensions.
+    self.gold:SetShown(db.flightDecor)
+    self.gold:SetAlpha(db.flightBgAlpha)
+    self.crest:SetShown(db.flightDecor)
+    if self.goldCenter then self.goldCenter:SetSize(w - 73, h + 16) end
+    for _, cap in ipairs(self.goldEnds) do cap:SetHeight(h + 16) end
+    if self.banner then self.banner:SetSize(w * 440/320, h + 32) end
+    if self.flare then
+        self.flare:GetParent():SetHeight(h + 5)
+        self.flare:SetHeight(h + 5)
+    end
+    local span = w * 264/320
+    self.vigorBand:SetWidth(span)
+    self.vigorBand:SetShown(db.flightVigor)
+    self.metal:SetWidth(span)
+    self.metal:SetShown(db.flightVigor and db.flightDecor)
+    for _, rail in ipairs(self.rails) do rail:SetWidth(span - 23) end
+    layoutVigor(self, self.cap or 6)
+    self.windBand:SetShown(db.flightWind)
+    local windY = db.flightVigor and -22.5 or -13
+    for i, slot in ipairs(self.wind) do
+        pin(slot, "BOTTOM", (i - 2) * span / 6, windY)
+        V.applyFont(slot.unknown, "flight", 10)
+    end
+    self.whirl:SetShown(db.flightWhirl)
+    self.whirl:ClearAllPoints()
+    self.whirl:SetPoint("CENTER", self.speed, "TOP", 0, db.flightDecor and 11 or 8)
+    V.applyFont(self.whirl.unknown, "flight", 10)
+    setSpeedLook(self, self.lastFast or false)
+end
+
 function Flight:Clear()
     self.root:Hide()
-    self.lastFast, self.value = nil, nil
+    self.lastFast, self.value, self.displaySpeed = nil, nil, nil
 end
 
 function Flight:Flight(s)
@@ -163,78 +318,56 @@ function Flight:Flight(s)
         if self.root:IsShown() then self:Clear() end
         return
     end
-    local p = clamp((s.speed - s.minSpeed) / (s.maxSpeed - s.minSpeed))
-    self.speed:SetValue(p, (self.value and p > 0 and ease) or now)
-    self.value = p
-    self.spark:SetShown(p > 0)
-    if s.speed >= 100/7 then self.label:SetFormattedText("%.0f%%", s.speed)
-    else self.label:SetText("") end
+    if not self.speed then self:Build() end
+    local range = s.maxSpeed - s.minSpeed
+    local p = range > 0 and clamp((s.speed - s.minSpeed) / range) or 0
+    if p ~= self.value then
+        self.speed:SetValue(p, (self.value and p > 0 and ease) or now)
+        if not self.value or (self.value > 0) ~= (p > 0) then self.spark:SetShown(p > 0) end
+        self.value = p
+    end
+    local shown = s.speed >= 100/7 and math.floor(s.speed + 0.5) or 0
+    if self.displaySpeed ~= shown then
+        self.displaySpeed = shown
+        if shown > 0 then self.label:SetFormattedText("%d%%", shown)
+        else self.label:SetText("") end
+    end
     local fast = s.fast and p > 0
     self.flow:Enable(fast)
     if self.lastFast ~= fast or self.models ~= ns.db.models then
-        self.lastFast, self.models = fast, ns.db.models
-        self.accents:SetShown(fast)
-        self.aura:SetShown(fast)
-        for _, scene in ipairs(self.sparks) do scene:Enable(fast) end
-        if fast then self.label:SetTextColor(0, 1, 1)
-        else self.label:SetTextColor(1, 1, 1) end
+        setSpeedLook(self, fast)
     end
-    self.ground:SetShown(s.ground)
     charges(self, s)
-    timers(self, s)
-    self.root:Show()
+    if not self.root:IsShown() then self.root:Show() end
+end
+
+function Flight:Build()
+    if self.speed then return end
+    local root = self.root
+    background(self)
+    self.vigor = vigorBand(self)
+    self.windBand = V.frame(root, 20)
+    self.wind = {}
+    for i = 1, 3 do self.wind[i] = newDot(self.windBand, 1) end
+    self.whirl = newDot(root, 23, true)
+    local speed = V.bar(root, 7, 320, 27, 0, 0, 1)
+    self.speed = speed
+    self.flow = V.flow(speed, 320, 27)
+    local fg = V.frame(root, 16)
+    self.border = fg
+    V.outline(fg, 1, 1, 0.04, 0.025, 0.005)
+    V.outline(fg, 2, 1, 0.67, 0.46, 0.19)
+    self.spark = V.spark(root, speed, 20, 27, speedAtlas)
+    self.spark:SetFrameLevel(root:GetFrameLevel() + 17)
+    self.spark:Tint(1, 0.96, 0.6)
+    self.label = V.text(V.frame(root, 22), 11, "RIGHT", -20, 1)
+    self.unknown = V.text(V.frame(self.vigorBand, 13), 10, "CENTER", 0, -2)
+    self.unknown:SetText("—")
+    self.accents, self.sparks, self.crest, self.flare = crest(root)
+    self:ApplyStyle()
 end
 
 function ns.NewFlightView(root)
     root:Hide()
-    local self = setmetatable({root = root, gems = {}}, {__index = Flight})
-    self.aura, self.ground = background(root)
-    self.vigor = vigorBand(root)
-    self.wind = windBand(root)
-    local speed = V.bar(root, 7, 320, 27, 0, 0, 1)
-    self.speed = speed
-    speed.fill:SetGradient("HORIZONTAL", CreateColor(0.50, 0, 1, 1), CreateColor(0, 1, 1, 1))
-    self.flow = V.flow(speed, 320, 27)
-    local fg = V.frame(root, 16, 320, 27)
-    V.outline(fg, 1, 1, 0.04, 0.025, 0.005)
-    V.outline(fg, 2, 1, 0.67, 0.46, 0.19)
-    self.spark = V.spark(fg, speed, 20, 27, speedAtlas)
-    self.spark:Tint(1, 0.96, 0.6)
-    self.label = V.text(V.frame(root, 22), 11, "RIGHT", -20, 1)
-    self.unknown = V.text(fg, 10, "CENTER", 0, -24)
-    self.unknown:SetText("—")
-    self.accents, self.sparks = crest(root)
-    self.ascent = V.bar(root, 18, 258, 3, 0, -40, 0.87)
-    self.ascent.fill:SetGradient("HORIZONTAL", CreateColor(0.5, 1, 0, 1), CreateColor(1, 1, 0, 1))
-    local indicators = V.frame(root, 24)
-    for i, x in ipairs({-132, -104, -75, -44, -15, 15, 44, 75, 104, 132}) do
-        local gem = V.atlas(indicators, "ARTWORK", gemAtlas, 12, 16, x, -16)
-        if not gem then
-            gem = V.rect(indicators, "ARTWORK", 7, 7, x, -16, 0.22, 0.75, 1)
-            gem:SetRotation(math.pi/4)
-        end
-        self.gems[i] = gem
-    end
-    local arrow = V.frame(indicators, 1, 15, 20, 0, 32)
-    self.rushGlow = V.frame(indicators, 1)
-    V.loop(self.rushGlow, 1, "Ping_Marker_FlipBook_NonThreat", 65, 90, 0, 20, 4, 6, 21, 21/25, true)
-    arrow.icon = V.atlas(arrow, "ARTWORK", "Azerite-PointingArrow", 15, 20)
-        or V.rect(arrow, "ARTWORK", 4, 9)
-    arrow.icon:SetDesaturated(true)
-    arrow.label = V.text(arrow, 11, "CENTER")
-    self.arrow = arrow
-    local lock = V.frame(indicators, 1, 50, 50, 0, 74)
-    V.atlas(lock, "BACKGROUND", "Garr_BuildingTimerBG", 50, 50)
-    lock.fill = V.frame(lock, 1, 45, 45)
-    lock.fill:ClearAllPoints()
-    lock.fill:SetPoint("BOTTOM", lock, "BOTTOM", 0, 2.5)
-    lock.fill:SetClipsChildren(true)
-    local dial = V.atlas(lock.fill, "ARTWORK", "Garr_FollowerPortrait_TimerFill", 45, 45)
-    if dial then
-        dial:ClearAllPoints()
-        dial:SetPoint("CENTER", lock, "CENTER")
-    end
-    lock.label = V.text(V.frame(lock, 2), 14, "CENTER")
-    self.lock = lock
-    return self
+    return setmetatable({root = root}, Flight)
 end

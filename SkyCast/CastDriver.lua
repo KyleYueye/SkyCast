@@ -31,7 +31,7 @@ local stops = {
 function ns.StartCastDriver(view)
     local frame = CreateFrame("Frame")
     local kind, barID, guid, castCheck, castEnd
-    local gcdCheck, gcdEnd, legacyClock
+    local gcdCheck, gcdEnd, legacyClock, legacyPending
 
     local function finish(success)
         if not kind then return end
@@ -89,9 +89,14 @@ function ns.StartCastDriver(view)
         return nil
     end
 
+    local function stillCasting()
+        if kind == "cast" then return present((UnitCastingInfo("player"))) end
+        return present((UnitChannelInfo("player")))
+    end
+
     local function clearGCD(force)
         if not gcdCheck and not force then return end
-        gcdCheck, gcdEnd = nil, nil
+        gcdCheck, gcdEnd, legacyPending = nil, nil, false
         view:GCD(nil, nil, nil, false)
     end
 
@@ -104,7 +109,8 @@ function ns.StartCastDriver(view)
             legacyClock:SetPoint("CENTER")
             legacyClock:SetAlpha(0)
             legacyClock:SetScript("OnCooldownDone", function()
-                if not gcdEnd then clearGCD() end
+                -- A newer GCD may have a public activity flag but no readable end.
+                if legacyPending then clearGCD() end
             end)
         end
         if legacyClock.SetCooldownFromDurationObject then
@@ -134,9 +140,10 @@ function ns.StartCastDriver(view)
         local timer = C_Spell.GetSpellCooldownDuration(GCD_SPELL)
         if not present(timer) and not ends then return clearGCD(force) end
         gcdEnd = ends
+        legacyPending = not ends and legacy
         gcdCheck = ends or (now + (legacy and 2.5 or 0.05))
         view:GCD(timer, start, length, true)
-        if not ends and legacy then watchLegacyGCD(timer) end
+        if legacyPending then watchLegacyGCD(timer) end
         frame:Show()
     end
 
@@ -145,12 +152,12 @@ function ns.StartCastDriver(view)
     frame:SetScript("OnUpdate", function(self)
         local now = GetTime()
         if castCheck and now >= castCheck then
-            local name
-            if not castEnd then
-                if kind == "cast" then name = UnitCastingInfo("player")
-                else name = UnitChannelInfo("player") end
+            local deadline = castEnd and castEnd + 0.10
+            if (not deadline or now < deadline) and stillCasting() then
+                castCheck = deadline or now + 0.25
+            else
+                finish(true)
             end
-            if present(name) then castCheck = now + 0.25 else finish(true) end
         end
         if gcdCheck and now >= gcdCheck then
             if gcdEnd then
@@ -203,8 +210,16 @@ function ns.StartCastDriver(view)
             end
             local match = matches(id, eventGUID)
             if match == false then return end
-            -- A failed queued instant must not cancel an unrelated cast.
-            if match == nil and not stops[event] then return end
+            if match == nil then
+                -- A failed queued instant or a late STOP with no readable
+                -- identity must not retire a newer cast. Allow one short
+                -- recheck if the game still reports a spell during STOP.
+                if not stops[event] then return end
+                if stillCasting() then
+                    castCheck = math.min(castCheck, GetTime() + 0.05)
+                    return
+                end
+            end
             finish(success)
             readGCD()
         end

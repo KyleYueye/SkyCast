@@ -163,6 +163,7 @@ end
 function methods:Hide()
     if not self.shown then return end
     self.shown = false
+    if sim.focus and not sim.focus:IsVisible() then sim.focus:ClearFocus() end
     if self.scripts.OnHide then self.scripts.OnHide(self) end
 end
 function methods:SetShown(show) if raw(show) then self:Show() else self:Hide() end end
@@ -227,6 +228,7 @@ for key in ([[
     KeepModelOnHide Model Position Facing ModelAlpha Gradient Looping Offset Duration StartDelay
     EndDelay Smoothing FromAlpha ToAlpha Order Origin Degrees ScaleFrom ScaleTo
     ChildKey FlipBookRows FlipBookColumns FlipBookFrames FlipBookFrameWidth FlipBookFrameHeight
+    AutoFocus MaxLetters TextInsets ClampRectInsets
 ]]):gmatch("%S+") do
     local slot = key
     methods["Set" .. key] = function(self, ...) self.props[slot] = { ... } return true end
@@ -239,6 +241,28 @@ end
 function methods:EnableMouse(b) self.mouse = b end
 function methods:IsMouseEnabled() return self.mouse or false end
 function methods:RegisterForDrag(...) self.drag = { ... } end
+function methods:RegisterForClicks(...) self.clicks = { ... } end
+function methods:EnableMouseWheel(b) self.mouseWheel = b end
+function methods:SetScrollChild(child) self.scrollChild = child end
+function methods:GetScrollChild() return self.scrollChild end
+function methods:SetVerticalScroll(offset) self.verticalScroll = math.max(0, offset) end
+function methods:GetVerticalScroll() return self.verticalScroll or 0 end
+function methods:GetVerticalScrollRange()
+    return self.scrollChild and math.max(0, self.scrollChild:GetHeight() - self:GetHeight()) or 0
+end
+function methods:HighlightText(...) self.highlight = { ... } end
+function methods:HasFocus() return sim.focus == self end
+function methods:ClearFocus()
+    if not self:HasFocus() then return end
+    sim.focus = nil
+    if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+end
+function methods:SetFocus()
+    if self:HasFocus() then return end
+    if sim.focus then sim.focus:ClearFocus() end
+    sim.focus = self
+    if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+end
 function methods:Clear() self.props.Cooldown = nil self.props.CooldownFromDurationObject = nil end
 function methods:AddMaskTexture(mask) self.mask = mask end
 function methods:RemoveMaskTexture() self.mask = nil end
@@ -253,6 +277,84 @@ GameFontHighlight = GameFontNormal
 NumberFontNormal = GameFontNormal
 SlashCmdList = {}
 UISpecialFrames = {}
+
+-- Opt in before loading the addon. Default runs retain the standalone panel.
+function sim.installSettings()
+    if sim.categories then return end
+    sim.categories = {}
+    Settings = {}
+    SettingsPanel = CreateFrame("Frame", nil, UIParent)
+    SettingsPanel:SetSize(850, 640)
+    SettingsPanel:Hide()
+    SettingsPanel:SetScript("OnHide", function()
+        local active = sim.activeCategory
+        sim.activeCategory = nil
+        if active then active.frame:Hide() end
+    end)
+    function HideUIPanel(frame) frame:Hide() end
+    local nextID = 0
+    function Settings.RegisterCanvasLayoutCategory(frame, name)
+        nextID = nextID + 1
+        local category = {frame = frame, name = name, ID = nextID}
+        function category:GetID() return self.ID end
+        function category:GetName() return self.name end
+        frame:Hide()
+        if not frame.w then frame:SetWidth(SettingsPanel:GetWidth()) end
+        if not frame.h then frame:SetHeight(SettingsPanel:GetHeight()) end
+        return category
+    end
+    function Settings.RegisterAddOnCategory(category)
+        assert(not sim.categories[category.ID], "duplicate settings category")
+        sim.category = category
+        sim.categories[category.ID] = category
+    end
+    function Settings.OpenToCategory(id)
+        local category = assert(sim.categories[id], "unknown settings category")
+        if sim.activeCategory and sim.activeCategory ~= category then sim.activeCategory.frame:Hide() end
+        sim.openedID, sim.activeCategory = id, category
+        SettingsPanel:Show()
+        category.frame:Show()
+    end
+
+    ColorPickerFrame = CreateFrame("Frame", nil, UIParent)
+    ColorPickerFrame:Hide()
+    function ColorPickerFrame:SetupColorPickerAndShow(info)
+        self.info = info
+        self.r, self.g, self.b = info.r, info.g, info.b
+        self.previous = info.previousValues or {r = info.r, g = info.g, b = info.b}
+        self:Show()
+    end
+    function ColorPickerFrame:GetColorRGB() return self.r, self.g, self.b end
+    function sim.pickColor(r, g, b)
+        local picker = ColorPickerFrame
+        assert(picker:IsShown(), "color picker closed")
+        picker.r, picker.g, picker.b = r, g, b
+        if picker.info.swatchFunc then picker.info.swatchFunc() end
+    end
+    function sim.cancelColor()
+        local picker = ColorPickerFrame
+        assert(picker:IsShown(), "color picker closed")
+        picker.r, picker.g, picker.b = picker.info.r, picker.info.g, picker.info.b
+        if picker.info.cancelFunc then picker.info.cancelFunc(picker.previous) end
+        picker:Hide()
+    end
+
+    MenuUtil = {}
+    function MenuUtil.CreateContextMenu(owner, generator)
+        local root = {owner = owner, items = {}}
+        function root:SetScrollMode(height) self.scrollHeight = height end
+        function root:CreateRadio(text, isSelected, setSelected, data)
+            local item = {text = text, isSelected = isSelected, setSelected = setSelected, data = data}
+            function item:Select() return self.setSelected(self.data) end
+            self.items[#self.items + 1] = item
+            return item
+        end
+        sim.menu = root
+        generator(owner, root)
+        return root
+    end
+end
+
 function sim.fire(event, ...)
     for i = 1, #sim.frames do
         local frame = sim.frames[i]

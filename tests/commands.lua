@@ -22,9 +22,10 @@ return function(sim, ns, expect)
                     end
                 end
                 expect(seen[328500] and math.abs(seen[328500] - strength * 0.60) < 1e-6, key .. " mist ID/alpha")
-                local id = ns.db.alternate and 4703548 or 2006342
-                expect(seen[id] and math.abs(seen[id] - strength) < 1e-6, key .. " current ID/alpha")
-                expect(not seen[ns.db.alternate and 2006342 or 4703548], key .. " both flows visible")
+                expect(seen[2006342] and math.abs(seen[2006342] - strength) < 1e-6, key .. " flow ID/alpha")
+                for id in pairs(seen) do
+                    expect(id == 328500 or id == 2006342, key .. " unexpected flow model")
+                end
             elseif strength > 0 then
                 expect(flow.fallback and flow.fallback:IsVisible() and flow.fallback:GetAlpha() == strength,
                     key .. " fallback intensity")
@@ -87,6 +88,8 @@ return function(sim, ns, expect)
     local current = ns.db.models
     cmd("models")
     expect(ns.db.models ~= current, "model toggle")
+    cmd("style")
+    expect(ns.db.models ~= current, "retired command changed model settings")
     cmd("test")
     tick(1.5)
     checkFlow(0.8)
@@ -110,19 +113,29 @@ return function(sim, ns, expect)
     expect(ns.db.cast and ns.db.flight, "reset lost defaults")
     expect(ns.db.castScale == 1 and ns.db.flightScale == 1, "reset did not restore scales")
     print("PASS preview, drag, lock, toggles, scale, flow, model fallback, hide and reset")
-    cmd("")
+    cmd("quick")
     local panel = SkyCastOptions
     expect(panel and panel:IsVisible(), "options panel")
+    expect(panel:GetHeight() < 400, "quick panel has an empty row")
     expect(UISpecialFrames[1] == "SkyCastOptions", "escape key registration")
     panel.scripts.OnDragStart(panel)
     expect(panel.moving, "options panel drag")
     panel.scripts.OnDragStop(panel)
     expect(not panel.moving, "options panel drag stop")
-    local buttons = {}
+    local buttons, mintValues = {}, 0
     for _, b in ipairs(panel.children) do
-        if b.kind == "Button" then buttons[#buttons + 1] = b end
+        if b.kind == "Button" then
+            local _, _, _, x, y = b:GetPoint()
+            expect(x >= 0 and y <= 0 and x + b:GetWidth() <= panel:GetWidth()
+                and -y + b:GetHeight() <= panel:GetHeight(), "quick button outside panel")
+            buttons[#buttons + 1] = b
+        elseif b.kind == "FontString" and b:GetText():match("%%$") then
+            local rgb = b.props.TextColor
+            expect(rgb[1] == 12/255 and rgb[2] == 210/255 and rgb[3] == 159/255, "quick value color")
+            mintValues = mintValues + 1
+        end
     end
-    expect(#buttons == 17, "expected 17 option buttons")
+    expect(mintValues == 5 and #buttons == 20, "expected five values and 20 quick buttons")
     local function click(index)
         local b = buttons[index]
         expect(b:IsVisible() and b.label:GetText() ~= "", "invisible/unlabeled button " .. index)
@@ -136,33 +149,35 @@ return function(sim, ns, expect)
         click(index + 1)
         expect(ns.db[key], key .. " UI toggle on")
     end
-    for index, key in ipairs({"flow", "castScale", "flightScale"}) do
+    for index, key in ipairs({"flow", "proc", "glow", "castScale", "flightScale"}) do
+        local default = key == "glow" and 0.7 or 1
         click(index * 2 + 6)
-        expect(ns.db[key] == 0.9, key .. " UI minus")
+        expect(ns.db[key] == default - 0.1, key .. " UI minus")
         click(index * 2 + 7)
-        expect(ns.db[key] == 1, key .. " UI plus")
+        expect(ns.db[key] == default, key .. " UI plus")
     end
-    click(14)
+    click(18)
     expect(ns.preview and not ns.unlocked, "preview button")
-    click(17)
-    expect(ns.db.alternate, "alternate selection")
     checkFlow(1)
-    cmd("style")
-    expect(not ns.db.alternate, "original selection")
-    checkFlow(1)
-    click(14)
+    click(18)
     expect(not ns.preview, "preview exit button")
-    click(15)
+    click(19)
     expect(ns.preview and ns.unlocked, "move button")
-    click(15)
+    click(19)
     expect(not ns.unlocked, "lock button")
+    click(14)
+    click(12)
     click(10)
-    click(16)
-    expect(ns.db.castScale == 1 and not ns.preview, "reset button")
+    click(20)
+    expect(ns.db.castScale == 1 and ns.db.glow == 0.7 and ns.db.proc == 1 and not ns.preview, "reset button")
     click(1)
     expect(not panel:IsVisible(), "close button")
+    cmd("quick")
+    expect(SkyCastOptions == panel and panel:IsVisible(), "quick reopen failed")
+    cmd("quick")
+    expect(not panel:IsVisible(), "quick toggle failed")
     cmd("")
-    click(15)
+    click(19)
     sim.combat = true
     sim.fire("PLAYER_REGEN_DISABLED")
     expect(not panel:IsVisible() and not ns.preview and not ns.unlocked, "combat failed to close panel/preview")
@@ -177,5 +192,5 @@ return function(sim, ns, expect)
     expect(panel:IsVisible(), "options inaccessible after combat")
     cmd("")
     expect(not panel:IsVisible(), "option toggle did not close")
-    print("PASS both model presets and intensities, 17 options buttons, combat transitions")
+    print("PASS flow intensity and fallback, 20 quick buttons, compact layout, combat transitions")
 end

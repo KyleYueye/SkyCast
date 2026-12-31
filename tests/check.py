@@ -23,5 +23,5 @@ with TemporaryDirectory(dir=here) as td:
     lines = toc.read_text(encoding="utf-8-sig").splitlines()
     order = [addon / line.strip() for line in lines if line.strip().endswith(".lua")]
     assert sorted(order) == files, (order, files)
-    assert [f.stem for f in order] == ["Visuals", "CastView", "FlightView", "CastDriver", "FlightDriver", "Core"]
+    assert [f.stem for f in order] == ["Visuals", "Config", "CastView", "FlightView", "CastDriver", "FlightDriver", "Settings", "Core"]
     print("TOC lists all scripts once and matches simulated load order", flush=True)
