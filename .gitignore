@@ -1,0 +1,22 @@
+# Machine-local files and generated packages
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]
+/dist/
+/local/
+/WTF/
+/Screenshots/
+*.log
+
+# Keep personal imports and visual experiments outside the addon project
+*.html
+*.htm
+*.har
+*.code
+*.info
+*.wago
+*.txt
+*.tar.gz
+.env
+.env.*

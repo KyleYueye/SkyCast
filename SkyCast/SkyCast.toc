@@ -1,0 +1,14 @@
+## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 120107, 120200
+## Title: SkyCast
+## Notes: Player casting, channeling and skyriding with shared animated effects. /skycast
+## Notes-zhCN: 施法、引导、蓄力和驭龙术状态条。输入 /skycast 打开设置。
+## Notes-zhTW: 施法、引導、蓄力和馭龍術狀態條。輸入 /skycast 開啟設定。
+## Version: 1.0.0
+## SavedVariables: SkyCastDB
+
+Visuals.lua
+CastView.lua
+FlightView.lua
+CastDriver.lua
+FlightDriver.lua
+Core.lua
