@@ -1,10 +1,10 @@
-# SkyCast 1.0.0
+# SkyCast 1.0.1
 
 SkyCast 为《魔兽世界》提供玩家施法条和驭空术条。两条可以分别开关、定位、缩放和配色，无需 WeakAuras 或其他插件。
 
 ## 安装与定位
 
-正式服 12.1.7 和 XPTR 12.2 共用 [GitHub v1.0.0](https://github.com/KyleYueye/SkyCast/releases/tag/v1.0.0) 的 `SkyCast-1.0.0.zip`。
+正式服 12.1.7 和 XPTR 12.2 共用 [GitHub v1.0.1](https://github.com/KyleYueye/SkyCast/releases/tag/v1.0.1) 的 `SkyCast-1.0.1.zip`。
 
 1. 解压安装包，将里面的 **SkyCast** 文件夹放入对应客户端的插件目录。正式服用 `_retail_/Interface/AddOns/`，XPTR 用 `_xptr_/Interface/AddOns/`。检查文件层级为 `AddOns/SkyCast/SkyCast.toc`。
 2. 在角色选择界面的插件列表中启用 SkyCast。若已在游戏中，输入 `/reload`。列表中仍未出现时，重启客户端。
@@ -14,6 +14,8 @@ SkyCast 为《魔兽世界》提供玩家施法条和驭空术条。两条可以
 窗口内只预览当前模块，空间不足时会自动缩小。点 **屏幕预览** 可按实际位置和大小同时查看已启用的状态条。
 
 ## 调整设置
+
+**施法条 → 隐藏系统施法条** 默认开启，适用于普通施法、制作物品和制造订单。与 EllesmereUI 同时使用时，如果两个插件都启用了自己的施法条，请保留其中一个。关闭此选项或停用 SkyCast 施法条，会把系统条的显示交还给游戏和其他插件。
 
 设置面板有两个主标签，共 68 项设置。每个常规页都可以调整本条的开关、位置、宽高、整体缩放和背景不透明度。两页底部的 **共用设置** 包括 **三维模型** 和 **流光强度**，在任一页修改都会同时影响两条。
 

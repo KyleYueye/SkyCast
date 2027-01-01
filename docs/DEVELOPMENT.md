@@ -1,6 +1,6 @@
-# SkyCast 1.0.0 开发与验证
+# SkyCast 1.0.1 开发与验证
 
-首个 GitHub Release 为 [SkyCast v1.0.0](https://github.com/KyleYueye/SkyCast/releases/tag/v1.0.0)。正式服 12.1.7 和 XPTR 12.2 共用 `SkyCast-1.0.0.zip`，插件独立运行，无需 WeakAuras。离线检查覆盖 Lua 语法、事件与控件模拟及 ZIP 内容。两个客户端的实际画面和战斗行为仍需分别验证。
+当前版本为 [SkyCast v1.0.1](https://github.com/KyleYueye/SkyCast/releases/tag/v1.0.1)。正式服 12.1.7 和 XPTR 12.2 共用 `SkyCast-1.0.1.zip`，插件独立运行，无需 WeakAuras。离线检查覆盖 Lua 语法、事件与控件模拟及 ZIP 内容。制造时重复显示施法条的修复已获游戏内验证。其他功能的实测结果按客户端分别记录。
 
 ## 客户端验证准备
 
@@ -123,7 +123,7 @@ python tools/inspect_wa.py local/flight.txt
 
 主条 320 × 27，紫色过渡到青色。原始前进速度单位为码/秒，文本百分比为 `speed × 100 / 7`。以显示百分比计算填充，默认范围为 0% 至 10000/7%，110% 时填充 7.7%。`flightMinSpeed` 和 `flightMaxSpeed` 控制比例尺，流光和高速数字颜色在每秒 60 码时启用。
 
-| 状态 | 来源 | 1.0.0 显示逻辑 |
+| 状态 | 来源 | 1.0.1 显示逻辑 |
 | --- | --- | --- |
 | 是否显示 | `C_PlayerInfo.GetGlidingInfo()` | 可滑翔或正在滑翔时显示。空中约 50 ms 一次、地面恢复中约 150 ms 一次。充能和冷却按事件更新，活跃时每秒复查。落地静止且全部就绪时停掉轮询 |
 | 共享充能 | 冲刺 372608，爬升 372610 后备 | `C_Spell.GetSpellCharges` 读取当前与上限，最多画六格。数据受限时显示横线 |
@@ -134,7 +134,8 @@ python tools/inspect_wa.py local/flight.txt
 
 - `FlightDriver.lua` 会在相应接口可用时检查 `C_Secrets`、`issecretvalue` 和 `canaccesstable`。遇到受限值时清空相应可用标志，不保留旧层数。对于施法名称、图标和时间，能直接交给原生控件显示的值尽量不在 Lua 里做运算或判断。
 - `SkyCastDB` 是账号级 SavedVariables。默认开启两条、GCD、延迟区、模型与隐藏系统玩家施法条。流光强度 `flow=1`，图标发光边框 `proc=1`，图标外围粒子 `glow=0.7`。相对屏幕中心，施法默认 (0, −265)，飞行默认 (0, −132)。两条默认缩放均为 1，可调范围 0.5 至 2。
-- `stockBar` 只在非战斗状态调整 `PlayerCastingBarFrame`。保留系统飞行界面和第三方 UI 的独立施法条。出现两根条时先定位另一根的来源。
+- `stockBar` 在非战斗、非编辑模式下管理系统玩家施法条。若 EllesmereUI 提供 `SetPlayerCastBarSuppressed`，SkyCast 使用独立的名称参与共用隐藏逻辑。单独运行时使用隐藏父框，布局改变后延迟一次复查。关闭「隐藏系统施法条」或停用自定义施法条时释放控制。
+- 制造和订单会借用 `OverlayPlayerCastingBarFrame`，结束时重新开启普通玩家条。SkyCast 仅隐藏 `ProfessionsFrame.CraftingPage` 与 `ProfessionsFrame.OrdersPage.OrderView` 各自的 `OverlayCastBarAnchor`。测试时检查连续制作、中途取消、提前关闭专业窗口、完成订单后的普通施法以及开关还原。保留宠物条、其他窗口的覆盖条和第三方独立施法条。
 - 接口变更时可从 [暴雪界面源码镜像的生成文档](https://github.com/Gethe/wow-ui-source/tree/live/Interface/AddOns/Blizzard_APIDocumentationGenerated) 查 `UnitDocumentation.lua`、`SimpleStatusBarAPIDocumentation.lua`、`LuaDurationObjectAPIDocumentation.lua` 和 `SpellSharedDocumentation.lua`。`live` 会移动，修复时按实际客户端构建核对。TOC 中列出的接口号只表示目标范围。
 
 ## 离线复现与打包
@@ -154,6 +155,8 @@ lua tests/empower.lua
 lua tests/settings.lua
 lua tests/pool.lua
 lua tests/idle.lua
+lua tests/crafting.lua
+lua tests/stockbar.lua
 lua tests/cast_audit.lua
 lua tests/flight_audit.lua
 lua tests/settings_audit.lua
@@ -161,10 +164,10 @@ lua tests/preview_audit.lua
 lua tests/swipe.lua
 lua tests/perf.lua
 python tools/package.py
-python tools/package.py --check dist/SkyCast-1.0.0.zip
+python tools/package.py --check dist/SkyCast-1.0.1.zip
 ```
 
-1.0.0 使用 Lua 5.1 离线模拟。三组冒烟测试的断言有重叠，实际数量以脚本输出为准。
+1.0.1 使用 Lua 5.1 离线模拟。三组冒烟测试的断言有重叠，实际数量以脚本输出为准。
 
 | 检查 | 当前基线 |
 | --- | --- |
@@ -172,7 +175,7 @@ python tools/package.py --check dist/SkyCast-1.0.0.zip
 | 仅驱动 | 检查技能事件、受限数据和卸载监听。飞行模块跟踪回旋疾冲冷却，无增益查询 |
 | 同时模拟模型和图集不可用 | 检查轻量扫光和图集缺失时的显示 |
 | 设置页 | 2 个主标签、2 个字体与配色子页、68 个唯一字段、5 种预览，覆盖共用字段、选色、字体、坐标、拖动、战斗保护和撤销 |
-| 安装包 | 核对 `dist/SkyCast-1.0.0.zip` 内 11 个文件与插件目录逐字节一致 |
+| 安装包 | 核对 `dist/SkyCast-1.0.1.zip` 内 11 个文件与插件目录逐字节一致 |
 
 `tools/package.py` 按 TOC 版本生成安装包。ZIP 根目录只有 `SkyCast/`，内含 8 个 Lua 脚本、`SkyCast.toc`、`README.md` 和 128 × 128 的 `SkyCast/Icon.tga`。正式服与 XPTR 使用同一份 ZIP。图标由 TOC 元数据引用，不列入 Lua 加载顺序。新增脚本时同步调整 TOC、`tests/check.py` 和 `tests/smoke.lua`。正式发布时核对版本号、标签、文档与安装包文件名。
 

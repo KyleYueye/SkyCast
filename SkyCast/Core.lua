@@ -8,23 +8,87 @@ local function say(line)
     DEFAULT_CHAT_FRAME:AddMessage("|cff0cd29fSkyCast|r  "..line)
 end
 
--- Change only the player's own cast bar, preserving another addon's choice.
-local controlled, oldValue, oldAlpha
-local function stockBar()
-    local bar = PlayerCastingBarFrame
-    if not bar or InCombatLockdown() then return end
-    if ns.db.hide and ns.db.cast then
-        if not controlled then
-            controlled = true
-            oldValue, oldAlpha = bar.showCastbar, bar:GetAlpha()
-        end
-        if bar.SetAndUpdateShowCastbar then bar:SetAndUpdateShowCastbar(false)
-        else bar:SetAlpha(0) end
-    elseif controlled then
-        if bar.SetAndUpdateShowCastbar then bar:SetAndUpdateShowCastbar(oldValue ~= false)
-        else bar:SetAlpha(oldAlpha) end
-        controlled = false
+local events = CreateFrame("Frame")
+local controlled, hiddenParent, previousParent, editHook
+local craftingAnchor, orderAnchor
+local stockBar
+
+-- Leave Blizzard's synchronous layout pass before changing frame parents.
+-- One pending update handles any number of layout changes in the same frame.
+local function afterLayout()
+    events:SetScript("OnUpdate", nil)
+    stockBar()
+end
+local function queueLayout()
+    if controlled or (ns.db.cast and ns.db.hide) then
+        events:SetScript("OnUpdate", afterLayout)
     end
+end
+
+-- Professions uses a second, shared cast bar. Only hide the two dedicated
+-- mounting points, so the same overlay still works in unrelated windows.
+local function syncAnchor(owned, page, suppress)
+    local anchor = suppress and page and page.OverlayCastBarAnchor
+    if owned and owned ~= anchor then
+        owned:Show()
+        owned = nil
+    end
+    if anchor and anchor:IsShown() then
+        anchor:Hide()
+        return anchor
+    end
+    return owned
+end
+local function syncProfessions(suppress)
+    local professions = ProfessionsFrame
+    local orders = professions and professions.OrdersPage
+    craftingAnchor = syncAnchor(craftingAnchor, professions and professions.CraftingPage, suppress)
+    orderAnchor = syncAnchor(orderAnchor, orders and orders.OrderView, suppress)
+end
+
+-- EndReplacingPlayerBar re-enables showCastbar after crafting. Keep the
+-- player's frame under a hidden parent without altering its state or events.
+local function syncPlayerBar(bar, suppress)
+    -- Join EUI's existing owners when available to avoid competing SetParent hooks.
+    local shared = EllesmereUI and EllesmereUI.SetPlayerCastBarSuppressed
+    if not hiddenParent and type(shared) == "function" and pcall(shared, addon, suppress) then return end
+    if suppress and not hiddenParent then
+        hiddenParent = CreateFrame("Frame")
+        hiddenParent:Hide()
+        local function checkParent(self)
+            if controlled and self:GetParent() ~= hiddenParent then queueLayout() end
+        end
+        hooksecurefunc(bar, "SetParent", checkParent)
+        bar:HookScript("OnShow", checkParent)
+    end
+    local parent = bar:GetParent()
+    if suppress then
+        if parent == hiddenParent then return end
+        -- Another addon may already be hiding it. Recheck on Show or SetParent.
+        if parent and parent ~= UIParent and parent ~= PlayerFrame and not parent:IsVisible() then return end
+        previousParent = parent
+        bar:SetParent(hiddenParent)
+    else
+        if hiddenParent and parent == hiddenParent then
+            bar:SetParent(previousParent or UIParent)
+        end
+        previousParent = nil
+    end
+end
+
+stockBar = function()
+    if InCombatLockdown() then return end -- retried on PLAYER_REGEN_ENABLED
+    local suppress = ns.db.hide and ns.db.cast
+    if not suppress and not controlled then return end
+    local edit = EditModeManagerFrame
+    if edit and not editHook then
+        editHook = true
+        edit:HookScript("OnHide", queueLayout)
+    end
+    if edit and edit:IsShown() then return end
+    controlled = suppress
+    syncProfessions(suppress)
+    if PlayerCastingBarFrame then syncPlayerBar(PlayerCastingBarFrame, suppress) end
 end
 
 local function place(root, key)
@@ -377,9 +441,8 @@ command = function(msg)
     ns.ApplySettings()
 end
 
-local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, name)
     if event == "PLAYER_LOGIN" then
         events:UnregisterEvent("PLAYER_LOGIN")
         ns.ReadSettings()
@@ -394,8 +457,19 @@ events:SetScript("OnEvent", function(_, event)
         events:RegisterEvent("PLAYER_ENTERING_WORLD")
         events:RegisterEvent("PLAYER_REGEN_DISABLED")
         events:RegisterEvent("PLAYER_REGEN_ENABLED")
+        events:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
+        events:RegisterEvent("TRADE_SKILL_SHOW")
+        if not ProfessionsFrame then events:RegisterEvent("ADDON_LOADED") end
         stockBar()
         ns.RegisterSettings(command)
+    elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
+        queueLayout()
+    elseif event == "ADDON_LOADED" or event == "TRADE_SKILL_SHOW" then
+        if event == "ADDON_LOADED" then
+            if name ~= "Blizzard_Professions" then return end
+            events:UnregisterEvent("ADDON_LOADED")
+        end
+        if controlled and not InCombatLockdown() then syncProfessions(true) end
     elseif event == "PLAYER_REGEN_DISABLED" then
         if panel then panel:Hide() end
         if ns.SettingsCombat then ns.SettingsCombat(true) end

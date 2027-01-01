@@ -71,7 +71,7 @@ end
 function UnitCastingInfo(unit)
     local c = sim.cast
     if unit == "player" and c and c.kind == "cast" then
-        return c.name, c.name, c.icon, c.startMS, c.endMS, false, c.guid, c.locked, c.id, c.barID
+        return c.name, c.name, c.icon, c.startMS, c.endMS, c.trade or false, c.guid, c.locked, c.id, c.barID
     end
 end
 function UnitChannelInfo(unit)
@@ -144,6 +144,25 @@ function methods:ClearTransform() self.props.Transform = nil end
 function methods:GetObjectType() return self.kind end
 function methods:GetName() return self.name end
 function methods:GetParent() return self.parent end
+function methods:SetParent(parent)
+    if self.parent == parent then return end
+    if self.parent then
+        local list = self.parent.children
+        for i,child in ipairs(list) do
+            if child == self then table.remove(list, i) break end
+        end
+    end
+    self.parent = parent
+    if parent then parent.children[#parent.children+1] = self end
+end
+-- Only the table-method form used for the frame layout post-hook.
+function hooksecurefunc(object, key, callback)
+    local original = assert(object[key])
+    object[key] = function(...)
+        original(...)
+        callback(...)
+    end
+end
 function methods:SetScript(key, fn) self.scripts[key] = fn end
 function methods:GetScript(key) return self.scripts[key] end
 function methods:HookScript(key, fn)

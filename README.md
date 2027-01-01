@@ -19,7 +19,7 @@ SkyCast 是《魔兽世界》的独立插件。正式服 12.1.7 和 XPTR 12.2 �
 
 ## 安装
 
-1. 下载 [SkyCast-1.0.0.zip](https://github.com/KyleYueye/SkyCast/releases/download/v1.0.0/SkyCast-1.0.0.zip) 并解压。
+1. 下载 [SkyCast-1.0.1.zip](https://github.com/KyleYueye/SkyCast/releases/download/v1.0.1/SkyCast-1.0.1.zip) 并解压。
 2. 将 `SkyCast` 文件夹放入正式服的 `_retail_/Interface/AddOns/` 或 XPTR 的 `_xptr_/Interface/AddOns/`。确认插件路径为 `AddOns/SkyCast/SkyCast.toc`。
 3. 进入游戏，输入 `/skycast` 或打开 **Esc → 选项 → 插件 → SkyCast**。首次安装后如果插件列表里没有显示，重启客户端。
 
@@ -36,6 +36,6 @@ SkyCast 是《魔兽世界》的独立插件。正式服 12.1.7 和 XPTR 12.2 �
 
 ## 验证与反馈
 
-已通过 Lua 5.1 离线模拟及安装包校验。战斗中的蓄力换色、飞行充能恢复和模型效果仍需在游戏内核验。反馈问题时请附上客户端版本、复现步骤和首条 Lua 错误，隐去账号和角色信息。
+制造时重复显示施法条的问题已在游戏内验证修复。安装包已通过 Lua 5.1 离线模拟及文件校验。战斗中的蓄力换色、飞行充能恢复和模型效果仍需在游戏内核验。反馈问题时请附上客户端版本、复现步骤和首条 Lua 错误，隐去账号和角色信息。
 
 [全部命令与外观致谢](SkyCast/README.md) · [开发与测试](docs/DEVELOPMENT.md)
